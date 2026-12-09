@@ -127,6 +127,7 @@ Binary was compiled with 'CGO_ENABLED=0', go-sqlite3 requires cgo to work
 - `PWD_INSECURE_COOKIES`: Optional - Set to `1` to drop the `Secure` flag from session cookies. **Development only**, for plain-HTTP access via a non-localhost hostname. Not needed behind an HTTPS proxy, nor for `http://localhost` in Chrome/Firefox. Logs a warning at startup when set.
 
 - `PORT`: Optional - Server port (default: `7000`)
+- `PWD_SESSION_TIMEOUT`: Optional - Idle session timeout as a Go duration such as `2h`, `90m` or `8h` (default: `2h`, minimum `10m`). The browser's idle-logout warning follows it automatically.
   
   **To run on a different port:**
   ```bash

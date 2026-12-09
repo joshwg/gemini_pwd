@@ -12,6 +12,8 @@ Group=geminipwd
 WorkingDirectory=/opt/gemini-pwd
 ExecStart=/opt/gemini-pwd/gemini-pwd
 Environment=PORT=7000
+# Optional idle session timeout (Go duration: 2h, 90m, 8h). Default 2h, minimum 10m.
+#Environment=PWD_SESSION_TIMEOUT=2h
 # REQUIRED: PWD_SECRET_KEY and PWD_DB_FILE (absolute path). The service refuses
 # to start without them. deploy.sh writes them to /etc/gemini_pwd.env and adds a
 # drop-in (gemini_pwd.service.d/deploy.conf) with EnvironmentFile= and

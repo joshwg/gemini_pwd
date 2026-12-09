@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
     
     <!-- Utility functions -->
+    <script src="/session-config.js"></script>
     <script src="/static/constants.js"></script>
     <script src="/static/utils.js"></script>
 </head>
@@ -549,7 +550,7 @@
             let idleTimer;
             let countdownInterval;
             let logoutDeadline = 0; // ms timestamp when the countdown hits 0:00
-            const IDLE_TIME = IDLE_TIME_MS;
+            const IDLE_TIME = SESSION_IDLE_MS;
             const WARNING_SECONDS = IDLE_WARNING_SECONDS;
 
             function resetIdleTimer() {

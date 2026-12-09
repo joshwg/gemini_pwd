@@ -1,3 +1,6 @@
+# Local runtime data (database, WAL, keys) - NEVER commit
+/data/
+
 # Database files - contain sensitive user data
 passwords.db
 passwords.db-journal
@@ -8,23 +11,32 @@ passwords.db-shm
 *.db-wal
 *.db-shm
 
-# Compiled binaries
-gemini_pwd
-gemini_pwd.exe
-main
-main.exe
+# Generated binaries - NEVER commit anything a build can produce
+# (also enforced by .git/hooks/pre-commit)
+/bin/
+/tmp/
+/dist/
+/build/
+/gemini_pwd
+/gemini-pwd
+/gemini-pwd-*
+/password-manager
+/main
 *.exe
 *.dll
 *.so
 *.dylib
-
-# Build output directory
-bin/*
-
-# Go build artifacts
+*.a
+*.o
 *.test
 *.out
-/tmp/
+*.prof
+*.pprof
+*.tar.gz
+*.tgz
+*.zip
+air_build_log
+air_run_log
 .DS_Store
 
 # Environment files with secrets
@@ -86,9 +98,6 @@ deploy/package/
 deploy/*.tar.gz
 deploy/*.zip
 
-# Compiled binaries for deployment
-gemini_pwd
-gemini_pwd.exe
 
 # Deployment temporary files
 /tmp/gemini_pwd/

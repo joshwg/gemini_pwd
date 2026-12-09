@@ -196,6 +196,15 @@ func robotsHandler(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("User-agent: *\nDisallow: /\n"))
 }
 
+// sessionConfigHandler serves the idle timeout as JavaScript so the browser's
+// idle-logout timer always matches the server's session lifetime.
+func sessionConfigHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	fmt.Fprintf(w, "const SESSION_IDLE_MS = %d; // Idle timeout before logout, from %s\n",
+		sessionDuration.Milliseconds(), sessionTimeoutEnvVar)
+}
+
 func logoutHandler(w http.ResponseWriter, r *http.Request) {
 	clearSession(w, r)
 	// Preserve the idle-timeout reason so the login page can explain the logout.

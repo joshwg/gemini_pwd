@@ -156,6 +156,7 @@ The application uses environment variables:
 
 - `PWD_DB_FILE` - **Required** absolute path to the database file (no default; set it in the service file)
 - `PORT` - Port to run on (default: 7000 for deployment)
+- `PWD_SESSION_TIMEOUT` - Idle session timeout, Go duration (default `2h`, minimum `10m`), e.g. `PWD_SESSION_TIMEOUT=4h` in `/etc/gemini_pwd.env`
 - `PWD_BIND_ADDR` - Interface to listen on (default `127.0.0.1`; Apache proxies to `127.0.0.1:7000`)
 - `PWD_INSECURE_COOKIES` - Leave unset in production (session cookies are `Secure` by default)
 

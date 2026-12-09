@@ -28,6 +28,23 @@ func dbFilePathFromEnv() (string, error) {
 	return filepath.Clean(path), nil
 }
 
+// sessionTimeoutFromEnv returns the idle session timeout from PWD_SESSION_TIMEOUT,
+// or defaultSessionTimeout when it is unset. The value is a Go duration ("2h", "90m").
+func sessionTimeoutFromEnv() (time.Duration, error) {
+	raw := os.Getenv(sessionTimeoutEnvVar)
+	if raw == "" {
+		return defaultSessionTimeout, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a duration like \"2h\" or \"90m\", got %q", sessionTimeoutEnvVar, raw)
+	}
+	if d < minSessionTimeout {
+		return 0, fmt.Errorf("%s must be at least %s, got %s", sessionTimeoutEnvVar, minSessionTimeout, d)
+	}
+	return d, nil
+}
+
 // The 'db' variable is declared in database.go and is accessible here.
 
 // startCleanupRoutines starts background routines to clean up expired sessions and old login attempts
@@ -60,6 +77,12 @@ func main() {
 	logger.Info("Using database file: %s", dbPath)
 	initDB(dbPath)
 
+	sessionDuration, err = sessionTimeoutFromEnv()
+	if err != nil {
+		logger.Fatal("Invalid session timeout configuration. Refusing to start.", err)
+	}
+	logger.Info("Session idle timeout: %s", sessionDuration)
+
 	// Update any existing tags with empty colors to use the default color
 	if err := updateEmptyTagColors(); err != nil {
 		logger.Warning("Failed to update empty tag colors: %v", err)
@@ -78,6 +101,9 @@ func main() {
 
 	// Tell crawlers to stay out entirely; nothing here should be indexed
 	mux.HandleFunc("/robots.txt", robotsHandler)
+
+	// Server-configured values the browser needs (idle timeout); not secret
+	mux.HandleFunc("/session-config.js", sessionConfigHandler)
 
 	// Public routes (with security headers)
 	mux.HandleFunc("/", securityHeaders(loginHandler))

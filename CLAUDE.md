@@ -97,6 +97,7 @@ wsl CGO_ENABLED=1 go build -o gemini-pwd       # Windows via WSL
 - `PWD_SECRET_KEY` - **Required**, exactly 32 bytes for AES-256. Fatal error if missing.
 - `PWD_DB_FILE` - **Required**, absolute path to the SQLite database file. No default; fatal error if missing or relative.
 - `PORT` - Optional, defaults to 7000
+- `PWD_SESSION_TIMEOUT` - Optional idle session timeout as a Go duration (`2h`, `90m`); defaults to `2h`, minimum `10m`. Also drives the browser's idle-logout timer via `/session-config.js`
 - `PWD_BIND_ADDR` - Optional, defaults to `127.0.0.1` (loopback; production runs behind an HTTPS proxy)
 - `PWD_INSECURE_COOKIES` - Optional, `1` drops the `Secure` cookie flag (plain-HTTP dev only)
 

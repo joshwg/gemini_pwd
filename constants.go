@@ -7,8 +7,15 @@ import "time"
 
 // Session constants
 const (
-	sessionDuration = 60 * time.Minute // Idle timeout; also the initial session lifetime
+	defaultSessionTimeout = 2 * time.Hour         // Idle timeout used when PWD_SESSION_TIMEOUT is unset
+	minSessionTimeout     = 10 * time.Minute      // Must exceed the client's 5-minute idle warning
+	sessionTimeoutEnvVar  = "PWD_SESSION_TIMEOUT" // Optional Go duration, e.g. "2h", "90m", "8h"
 )
+
+// sessionDuration is the idle timeout and the initial session lifetime. It is
+// set once at startup from PWD_SESSION_TIMEOUT (see sessionTimeoutFromEnv) and
+// served to the browser via /session-config.js so both sides agree.
+var sessionDuration = defaultSessionTimeout
 
 // Rate limiting constants
 const (

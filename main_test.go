@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"testing"
+	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -70,6 +71,34 @@ func TestDBFilePathFromEnv(t *testing.T) {
 			}
 			if !tc.wantErr && (err != nil || path != tc.value) {
 				t.Errorf("expected %q, got %q (err %v)", tc.value, path, err)
+			}
+		})
+	}
+}
+
+func TestSessionTimeoutFromEnv(t *testing.T) {
+	tests := []struct {
+		value   string
+		want    time.Duration
+		wantErr bool
+	}{
+		{"", defaultSessionTimeout, false},
+		{"2h", 2 * time.Hour, false},
+		{"90m", 90 * time.Minute, false},
+		{"10m", 10 * time.Minute, false},
+		{"5m", 0, true},
+		{"abc", 0, true},
+		{"120", 0, true}, // bare number: unit is required
+	}
+	for _, tt := range tests {
+		t.Run(tt.value, func(t *testing.T) {
+			t.Setenv(sessionTimeoutEnvVar, tt.value)
+			got, err := sessionTimeoutFromEnv()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("sessionTimeoutFromEnv(%q) err = %v, wantErr %v", tt.value, err, tt.wantErr)
+			}
+			if !tt.wantErr && got != tt.want {
+				t.Errorf("sessionTimeoutFromEnv(%q) = %s, want %s", tt.value, got, tt.want)
 			}
 		})
 	}
