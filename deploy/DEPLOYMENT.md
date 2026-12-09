@@ -11,19 +11,21 @@ This guide will help you deploy the Gemini PWD application to a Linux server usi
 
 ## Files Overview
 
-The deployment package includes:
+The deployment package (`gemini-pwd-<timestamp>.tar.gz`) extracts to a single `gemini_pwd/` directory containing:
 
-- `gemini-pwd` - The compiled Go binary
+- `gemini-pwd` - The compiled Go binary (linux/amd64)
 - `templates/` - HTML templates directory
+- `static/` - JavaScript and favicon
 - `gemini_pwd.service` - Systemd service configuration
-- `apache-gemini-pwd.conf` - Apache virtual host configuration
-- `deploy.sh` - Automated deployment script
+- `apache-gemini_pwd.conf` - Apache virtual host configuration
+- `deploy.sh` - Automated first-time deployment script
+- `README.md`
 
 ## Quick Deployment
 
 ### Step 1: Build the Application
 
-On your development machine (Windows):
+On your development machine, in WSL or another linux/amd64 host (the SQLite driver needs CGO, so the script refuses to cross-compile unless `CC` names a cross C compiler). Tests run first; set `SKIP_TESTS=1` to skip them:
 
 ```bash
 # Make the build script executable and run it
@@ -92,31 +94,58 @@ sudo chown -R geminipwd:geminipwd /opt/gemini-pwd
 sudo chmod +x /opt/gemini-pwd/gemini-pwd
 ```
 
-### 5. Install Systemd Service
+### 5. Create the Environment File and Database Directory
+
+The service refuses to start without `PWD_SECRET_KEY` and `PWD_DB_FILE`. Put them in a root-only
+environment file (this is what `deploy.sh` does):
+
+```bash
+sudo install -m 600 -o root -g root /dev/null /etc/gemini_pwd.env
+sudo nano /etc/gemini_pwd.env
+# PWD_SECRET_KEY='<exactly 32 bytes>'
+# PWD_DB_FILE='/var/lib/gemini-pwd/passwords.db'
+
+# The database directory must exist and be writable by geminipwd
+sudo install -d -m 700 -o geminipwd -g geminipwd /var/lib/gemini-pwd
+```
+
+Back up `/etc/gemini_pwd.env` somewhere safe: if the key is lost, every stored password is unrecoverable.
+
+### 6. Install Systemd Service
 
 ```bash
 sudo cp gemini_pwd.service /etc/systemd/system/
+
+# Drop-in that loads the env file and allows writes to the database directory
+# (the unit uses ProtectSystem=strict)
+sudo mkdir -p /etc/systemd/system/gemini_pwd.service.d
+sudo tee /etc/systemd/system/gemini_pwd.service.d/deploy.conf > /dev/null << 'EOF'
+[Service]
+EnvironmentFile=/etc/gemini_pwd.env
+ReadWritePaths=/var/lib/gemini-pwd
+EOF
+
 sudo systemctl daemon-reload
 sudo systemctl enable gemini_pwd
 sudo systemctl start gemini_pwd
 ```
 
-### 6. Configure Apache
+### 7. Configure Apache
 
 ```bash
 # Copy Apache configuration
-sudo cp apache-gemini-pwd.conf /etc/apache2/sites-available/gemini-pwd.conf
+sudo cp apache-gemini_pwd.conf /etc/apache2/sites-available/gemini_pwd.conf
 
 # Edit the configuration to update your domain name
-sudo nano /etc/apache2/sites-available/gemini-pwd.conf
+sudo nano /etc/apache2/sites-available/gemini_pwd.conf
 
 # Enable the site
 sudo a2dissite 000-default
-sudo a2ensite gemini-pwd
+sudo a2ensite gemini_pwd
 sudo systemctl reload apache2
 ```
 
-### 7. Configure Firewall
+### 8. Configure Firewall
 
 ```bash
 sudo ufw enable
@@ -141,7 +170,7 @@ sudo certbot renew --dry-run
 
 ### Using Custom Certificates
 
-Edit `/etc/apache2/sites-available/gemini-pwd.conf` and update the SSL certificate paths:
+Edit `/etc/apache2/sites-available/gemini_pwd.conf` and update the SSL certificate paths:
 
 ```apache
 SSLCertificateFile /path/to/your/certificate.crt
@@ -154,13 +183,24 @@ SSLCertificateKeyFile /path/to/your/private.key
 
 The application uses environment variables:
 
-- `PWD_DB_FILE` - **Required** absolute path to the database file (no default; set it in the service file)
-- `PORT` - Port to run on (default: 7000 for deployment)
-- `PWD_SESSION_TIMEOUT` - Idle session timeout, Go duration (default `2h`, minimum `10m`), e.g. `PWD_SESSION_TIMEOUT=4h` in `/etc/gemini_pwd.env`
-- `PWD_BIND_ADDR` - Interface to listen on (default `127.0.0.1`; Apache proxies to `127.0.0.1:7000`)
-- `PWD_INSECURE_COOKIES` - Leave unset in production (session cookies are `Secure` by default)
+| Variable | Required | Default | Notes |
+|---|---|---|---|
+| `PWD_SECRET_KEY` | **Yes** | none | AES-256 key, exactly 32 bytes. Fatal error if missing or the wrong length. Never change it on an existing database. |
+| `PWD_DB_FILE` | **Yes** | none | Absolute path to the SQLite database file. Fatal error if missing or relative. |
+| `PORT` | No | `7000` | Must match the `ProxyPass` port in the Apache vhost. |
+| `PWD_BIND_ADDR` | No | `127.0.0.1` | Interface to listen on. Keep loopback behind Apache. |
+| `PWD_SESSION_TIMEOUT` | No | `2h` | Idle session timeout as a Go duration (`90m`, `8h`); minimum `10m`. Also drives the browser's idle-logout timer. |
+| `PWD_INSECURE_COOKIES` | No | unset | `1`/`true`/`yes` drops the `Secure` cookie flag. Plain-HTTP development only; leave unset in production. |
 
-These are set in the systemd service file.
+Where they are set:
+
+- `/etc/gemini_pwd.env` (root, mode 600), loaded by the drop-in
+  `/etc/systemd/system/gemini_pwd.service.d/deploy.conf`: `PWD_SECRET_KEY`, `PWD_DB_FILE`, and any
+  optional overrides such as `PWD_SESSION_TIMEOUT=4h`. `deploy.sh` creates both files on first deployment
+  and never overwrites an existing env file.
+- `gemini_pwd.service`: `PORT=7000`.
+
+Run `sudo systemctl restart gemini_pwd` after changing either.
 
 ### Database
 
@@ -208,13 +248,18 @@ sudo tail -f /var/log/apache2/gemini-pwd_access.log
 sudo nano /opt/gemini-pwd/backup.sh
 
 #!/bin/bash
+set -euo pipefail
+# cron has no PWD_DB_FILE in its environment; read it from the service's env file
+PWD_DB_FILE="$(sed -n "s/^PWD_DB_FILE=//p" /etc/gemini_pwd.env | tail -n 1 | sed "s/^'\(.*\)'$/\1/")"
 DATE=$(date +%Y%m%d_%H%M%S)
 BACKUP_DIR="/opt/gemini-pwd/backups"
-mkdir -p "$BACKUP_DIR"
-cp $PWD_DB_FILE "$BACKUP_DIR/passwords_$DATE.db"
+mkdir -p -m 700 "$BACKUP_DIR"
+# The database runs in WAL mode; use SQLite's online backup rather than cp
+# so recent writes still in the -wal file are included (apt install sqlite3)
+sqlite3 "$PWD_DB_FILE" ".backup '$BACKUP_DIR/passwords_$DATE.db'"
 find "$BACKUP_DIR" -name "passwords_*.db" -mtime +30 -delete
 
-# Make executable and add to cron
+# Make executable and add to root's cron
 sudo chmod +x /opt/gemini-pwd/backup.sh
 sudo crontab -e
 # Add: 0 2 * * * /opt/gemini-pwd/backup.sh
@@ -230,8 +275,11 @@ sudo systemctl status gemini_pwd
 sudo journalctl -u gemini_pwd -n 50
 
 # Common issues:
+# - PWD_SECRET_KEY missing or not exactly 32 bytes
+# - PWD_DB_FILE missing or not an absolute path
+# - PWD_SESSION_TIMEOUT not a valid duration, or under 10m
 # - Port already in use
-# - Permission problems
+# - Permission problems / database directory not in ReadWritePaths
 # - Missing files
 ```
 
@@ -251,12 +299,17 @@ sudo tail -f /var/log/apache2/error.log
 ### Database Issues
 
 ```bash
-# Check database permissions
-ls -la $PWD_DB_FILE
+# Find the configured path
+sudo grep PWD_DB_FILE /etc/gemini_pwd.env
 
-# Ensure the geminipwd user can read/write
-sudo chown geminipwd:geminipwd $PWD_DB_FILE
+# Check database permissions (the -wal and -shm files too)
+ls -la /path/to/passwords.db*
+
+# Ensure the geminipwd user can read/write the file and its directory
+sudo chown geminipwd:geminipwd /path/to/passwords.db*
 ```
+
+The directory must also be listed in `ReadWritePaths=` in the service drop-in, because `ProtectSystem=strict` makes the rest of the filesystem read-only.
 
 ## Monitoring
 
